@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- La page ne peut rien envoyer : aucune connexion, aucun formulaire, aucune ressource externe. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; frame-src blob:; object-src blob:; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Pli : ouvrir un document chiffré</title>
+<meta name="description" content="Ouvrir un document médical chiffré reçu d'un patient. Le déchiffrement se fait dans votre navigateur : rien n'est envoyé.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d2b4f'/%3E%3Cpath d='M7 11h18v12H7z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M7 11l9 7 9-7' fill='none' stroke='%23ffd84d' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#0f131b);--card:light-dark(#fff,#171d28);--line:light-dark(#dde2ec,#2a3242);
+  --ink:light-dark(#141a26,#e9edf5);--mute:light-dark(#566176,#9aa6ba);--accent:light-dark(#27407a,#a9bdf5);--sun:#ffd84d;--ok:light-dark(#1d7a4f,#7fd8aa);--bad:light-dark(#b3361b,#ff9a7f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:880px;margin:0 auto;padding:40px max(5vw,18px) 60px}
+h1{font-size:clamp(28px,4.5vw,40px);line-height:1.1;margin:0 0 10px}
+.lead{color:var(--mute);margin:0 0 26px;max-width:40em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px}
+.drop{border:2px dashed var(--accent);border-radius:16px;padding:34px 20px;text-align:center;cursor:pointer}
+.drop.over{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.drop b{display:block;font-size:19px;margin-bottom:4px}
+.drop span{color:var(--mute);font-size:15px}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:99px;padding:11px 20px;min-height:46px;cursor:pointer;background:var(--accent);color:var(--card);text-decoration:none;display:inline-flex;align-items:center}
+button.ghost{background:none;color:var(--accent);border:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.msg{margin:16px 0 0;padding:12px 16px;border-radius:12px;font-size:15.5px}
+.msg.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.msg.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+iframe{width:100%;height:78vh;border:1px solid var(--line);border-radius:14px;margin-top:18px;background:#fff}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin-top:28px}
+.how div{border-top:3px solid var(--accent);padding-top:10px}
+.how b{display:block}
+.how p{margin:4px 0 0;color:var(--mute);font-size:15px}
+footer{color:var(--mute);font-size:14px;margin-top:36px}
+footer a{color:var(--accent)}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ouvrir un document chiffré</h1>
+  <p class="lead" id="intro">Un patient vous a envoyé un document chiffré (fichier <b>.pli</b>) et vous a donné un lien ou un QR code pour l'ouvrir. Le déchiffrement se fait dans ce navigateur : le document n'est envoyé nulle part, pas même à ce site.</p>
+
+  <div class="card">
+    <div id="nokey" hidden>
+      <p style="margin:0"><b>Il manque la clé.</b> Ouvrez cette page avec le lien complet donné par le patient, ou scannez son QR code : la clé se trouve à la fin du lien, après le signe #.</p>
+    </div>
+    <label class="drop" id="drop" for="file" hidden>
+      <b>Déposez ici le fichier .pli</b>
+      <span>ou touchez pour le choisir</span>
+    </label>
+    <input type="file" id="file" accept=".pli,application/octet-stream">
+    <div id="out"></div>
+  </div>
+
+  <div class="how">
+    <div><b>1. Le patient chiffre</b><p>Son appli chiffre le document sur son téléphone (AES-256-GCM) avec une clé tirée au hasard.</p></div>
+    <div><b>2. Deux chemins séparés</b><p>Le fichier part par mail ou messagerie ; la clé est donnée à part, en lien ou en QR code. L'un sans l'autre est illisible.</p></div>
+    <div><b>3. Vous ouvrez ici</b><p>La clé reste dans votre navigateur : la partie du lien après « # » n'est jamais transmise au serveur.</p></div>
+  </div>
+
+  <footer>Page libre et sans traqueur, qui ne contacte aucun serveur (règle de sécurité du navigateur incluse dans la page). <a href="https://github.com/TmzVQS/Pli">Code source</a>.</footer>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const out = $("out");
+function b64url(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
+  const bin = atob(s); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a;
+}
+let key = null;
+try { const raw = b64url(location.hash.slice(1)); if (raw.length === 32) key = raw; } catch (e) {}
+// Ne pas laisser la clé dans l'historique ni dans l'adresse affichée
+if (location.hash) history.replaceState(null, "", location.pathname);
+$(key ? "drop" : "nokey").hidden = false;
+
+function say(cls, text) { const p = document.createElement("p"); p.className = "msg " + cls; p.textContent = text; out.replaceChildren(p); }
+
+async function open(file) {
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const magic = new TextDecoder().decode(buf.slice(0, 4));
+    if (magic !== "PLI1") { say("bad", "Ce fichier n'est pas un document .pli."); return; }
+    const iv = buf.slice(4, 16), data = buf.slice(16);
+    const k = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["decrypt"]);
+    let plain;
+    try { plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, k, data)); }
+    catch (e) { say("bad", "Impossible d'ouvrir ce fichier avec ce lien : le lien ne correspond pas à ce document, ou le fichier est abîmé."); return; }
+    const n = (plain[0] << 8) | plain[1];
+    const name = new TextDecoder().decode(plain.slice(2, 2 + n)) || "document.pdf";
+    const body = plain.slice(2 + n);
+    const isPdf = new TextDecoder().decode(body.slice(0, 4)) === "%PDF";
+    const url = URL.createObjectURL(new Blob([body], { type: isPdf ? "application/pdf" : "application/octet-stream" }));
+    out.replaceChildren();
+    const ok = document.createElement("p"); ok.className = "msg ok"; ok.textContent = "Document ouvert : " + name; out.append(ok);
+    const row = document.createElement("div"); row.className = "row";
+    const dl = document.createElement("a"); dl.className = "btn"; dl.href = url; dl.download = name; dl.textContent = "Enregistrer le document";
+    const again = document.createElement("button"); again.className = "ghost"; again.type = "button"; again.textContent = "Ouvrir un autre fichier";
+    again.addEventListener("click", () => $("file").click());
+    row.append(dl, again); out.append(row);
+    if (isPdf) { const f = document.createElement("iframe"); f.src = url; f.title = name; out.append(f); }
+  } catch (e) { say("bad", "Une erreur est survenue : " + e.message); }
+}
+$("file").addEventListener("change", e => { const f = e.target.files[0]; if (f) open(f); e.target.value = ""; });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) open(f); });
+}
+</script>
+</body>
+</html>
